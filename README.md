@@ -155,10 +155,17 @@ La stima non conosce il buffer interno della MPC: **la calibrazione è consiglia
 | WAV/RF64 e riparazione | Automatico, reale | ✅ |
 | Layout, cover/contain, PIP, ritaglio | Automatico | ✅ |
 | Compilazione APK debug e release (R8), lint Android senza errori | Build | ✅ |
-| App sull'emulatore Android (vedi sotto) | Simulato | vedi sezione "Emulatore" |
+| App installata su **emulatore Android 13** (x86_64, senza accelerazione hardware) collegata alla MPC simulata | Simulato | ✅ avvio, permessi, connessione e autenticazione, camera virtuale, composizione GPU, encoder H.264, muxer, pubblicazione in galleria |
+| **Recupero dopo arresto forzato** dell'app durante una registrazione (sull'emulatore) | Reale su Android | ✅ al riavvio il file `.pending` è stato finalizzato, pubblicato e decodificato da ffmpeg |
 | **MPC Live II reale** (protocollo, audio, schermo, hotspot, USB) | — | ❌ non eseguito: richiede la tua MPC |
 | **Pixel 9 Pro** (camera 60 fps, 4K, termica, prestazioni) | — | ❌ non eseguito: richiede il tuo telefono |
 | Sincronizzazione reale camera/pad/suono | — | ❌ da misurare con la calibrazione sulla tua MPC |
+
+L'emulatore senza KVM è lentissimo (pochi fotogrammi al secondo): serve a verificare che la pipeline
+Android funzioni e che i file siano validi, **non** a misurare prestazioni o latenze. Ha però già
+fatto emergere e correggere tre bug reali: SPS/PPS H.264 forniti dall'encoder solo nel buffer di
+configurazione, un doppio tocco su REC durante l'avvio che creava due sessioni, e la dimensione del
+buffer della camera impostata in ritardo.
 
 Per eseguire i test: `./gradlew :core:test` (richiede Python 3; i test MP4 usano ffmpeg/ffprobe se installati).
 

@@ -459,6 +459,7 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
                 repeat(15) { if (fmt == null) { delay(100); fmt = c.info.audio } }
                 if (fmt == null) message("Audio MPC non ancora disponibile: la registrazione parte senza audio MPC")
             }
+            if (c != null && c.info.init == null) message("MPC non ancora connessa: questa registrazione non conterrà l'audio della MPC")
             if (fmt != null && c?.audioActive != true) {
                 // Format known but no packets: the MPC sends audio only while someone listens.
                 c?.setAudioEnabled(true)
