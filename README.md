@@ -162,6 +162,11 @@ La stima non conosce il buffer interno della MPC: **la calibrazione è consiglia
 | **Pixel 9 Pro** (camera 60 fps, 4K, termica, prestazioni) | — | ❌ non eseguito: richiede il tuo telefono |
 | Sincronizzazione reale camera/pad/suono | — | ❌ da misurare con la calibrazione sulla tua MPC |
 
+![L'app sull'emulatore Android collegata alla MPC simulata](docs/emulatore-mpc-simulata.png)
+
+*Screenshot reale dell'app sull'emulatore, collegata alla **MPC simulata** (layout "solo display MPC"):
+il quadrato bianco è il lampo che il simulatore disegna a ogni click audio.*
+
 L'emulatore senza KVM è lentissimo (pochi fotogrammi al secondo): serve a verificare che la pipeline
 Android funzioni e che i file siano validi, **non** a misurare prestazioni o latenze. Ha però già
 fatto emergere e correggere quattro bug reali: SPS/PPS H.264 forniti dall'encoder solo nel buffer di
