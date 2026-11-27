@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 4x4 pads with a red record dot: original artwork for this app -->
+    <path android:fillColor="#2A2A30" android:pathData="M30,30h48v48h-48z" />
+    <path android:fillColor="#5A5A66" android:pathData="M33,33h9v9h-9zM45,33h9v9h-9zM57,33h9v9h-9zM69,33h6v9h-6zM33,45h9v9h-9zM45,45h9v9h-9zM33,57h9v9h-9zM45,57h9v9h-9zM57,69h9v6h-9zM33,69h9v6h-9zM45,69h9v6h-9zM69,69h6v6h-6z" />
+    <path android:fillColor="#FF3B30" android:pathData="M66,60m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+</vector>

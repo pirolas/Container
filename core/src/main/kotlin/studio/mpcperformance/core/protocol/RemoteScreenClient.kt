@@ -36,6 +36,8 @@ data class ClientConfig(
     val handshakeTimeoutMs: Int = 8_000,
     val idleTimeoutMs: Int = 20_000,
     val pingIntervalMs: Int = 2_000,
+    /** Creates the TCP socket (Android binds it to the Wi-Fi network that contains the MPC). */
+    val socketFactory: (() -> Socket)? = null,
 )
 
 sealed class ConnState {
@@ -228,7 +230,7 @@ class RemoteScreenClient(
     private val header = ByteArray(ProtocolConstants.ENVELOPE_SIZE)
 
     private fun session() {
-        val s = Socket()
+        val s = config.socketFactory?.invoke() ?: Socket()
         socket = s
         if (stopped) return
         s.tcpNoDelay = true
