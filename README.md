@@ -157,6 +157,7 @@ La stima non conosce il buffer interno della MPC: **la calibrazione è consiglia
 | Compilazione APK debug e release (R8), lint Android senza errori | Build | ✅ |
 | App installata su **emulatore Android 13** (x86_64, senza accelerazione hardware) collegata alla MPC simulata | Simulato | ✅ avvio, permessi, connessione e autenticazione, camera virtuale, composizione GPU, encoder H.264, muxer, pubblicazione in galleria |
 | **Recupero dopo arresto forzato** dell'app durante una registrazione (sull'emulatore) | Reale su Android | ✅ al riavvio il file `.pending` è stato finalizzato, pubblicato e decodificato da ffmpeg |
+| **Allineamento traccia AAC ↔ WAV** nel file registrato sull'emulatore (encoder AAC di Android, edit list misurata sul dispositivo) | Reale su Android, `tools/aac_vs_wav.py` | ✅ scarto 0 campioni |
 | **MPC Live II reale** (protocollo, audio, schermo, hotspot, USB) | — | ❌ non eseguito: richiede la tua MPC |
 | **Pixel 9 Pro** (camera 60 fps, 4K, termica, prestazioni) | — | ❌ non eseguito: richiede il tuo telefono |
 | Sincronizzazione reale camera/pad/suono | — | ❌ da misurare con la calibrazione sulla tua MPC |
