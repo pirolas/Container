@@ -43,10 +43,14 @@ class WavWriter(
     }
 
     fun writeSilence(frames: Long) {
-        var left = frames * channels
+        if (frames <= 0) return
+        flush()
+        var left = frames * channels * 2
+        val zeros = ByteBuffer.allocateDirect(minOf(left, 1L shl 20).toInt())
         while (left > 0) {
-            if (buf.remaining() < 2) flush()
-            buf.putShort(0); left--
+            zeros.clear(); zeros.limit(minOf(left, zeros.capacity().toLong()).toInt())
+            while (zeros.hasRemaining()) ch.write(zeros)
+            left -= zeros.limit()
         }
         dataBytes += frames * channels * 2
     }

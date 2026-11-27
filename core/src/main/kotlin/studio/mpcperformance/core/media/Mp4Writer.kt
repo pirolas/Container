@@ -34,6 +34,7 @@ class Mp4Writer(
     var bytesWritten = 0L; private set
 
     val trackStates: List<TrackState> get() = tracks
+    val isFinished: Boolean get() = finished
 
     fun addTrack(format: TrackFormat): Int {
         check(!finished)

@@ -148,8 +148,10 @@ class VideoEncoder(val width: Int, val height: Int, val fps: Int, val bitrate: I
  */
 class AacEncoder(val sampleRate: Int, val channels: Int, val bitrate: Int, private val sink: EncodedSink) {
     private val codec: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-    private val queue = ArrayBlockingQueue<ShortArray>(2048)
+    private val queue = ArrayBlockingQueue<Any>(4096)
     private val EOS = ShortArray(0)
+    /** Silence is queued as a frame count, so even a long disconnection costs one queue slot. */
+    private class Silence(var frames: Long)
     private val thread: Thread
     @Volatile var overflow = false; private set
     private var samplesQueued = 0L
@@ -172,8 +174,7 @@ class AacEncoder(val sampleRate: Int, val channels: Int, val bitrate: Int, priva
     }
 
     fun queueSilence(frames: Long) {
-        var left = frames
-        while (left > 0) { val n = minOf(left, 4096L).toInt(); if (!queue.offer(ShortArray(n * channels))) { overflow = true; return }; left -= n }
+        if (frames > 0 && !queue.offer(Silence(frames))) overflow = true
     }
 
     fun finish() { queue.put(EOS) }
@@ -182,13 +183,25 @@ class AacEncoder(val sampleRate: Int, val channels: Int, val bitrate: Int, priva
         val info = MediaCodec.BufferInfo()
         var pending: ShortArray? = null
         var pendingOff = 0
+        var silence: Silence? = null
+        val zeros = ShortArray(4096 * channels)
         var eosQueued = false
         var done = false
         try {
             while (!done) {
                 if (!eosQueued) {
-                    if (pending == null) {
-                        pending = queue.poll(5, TimeUnit.MILLISECONDS); pendingOff = 0
+                    if (pending == null && silence == null) {
+                        when (val item = queue.poll(5, TimeUnit.MILLISECONDS)) {
+                            is Silence -> silence = item
+                            is ShortArray -> { pending = item; pendingOff = 0 }
+                        }
+                    }
+                    val sil = silence
+                    if (sil != null && pending == null) {
+                        val n = minOf(sil.frames, 4096L).toInt()
+                        pending = zeros.copyOf(n * channels); pendingOff = 0
+                        sil.frames -= n
+                        if (sil.frames <= 0) silence = null
                     }
                     val p = pending
                     if (p != null) {

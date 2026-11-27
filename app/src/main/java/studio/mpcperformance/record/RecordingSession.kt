@@ -165,7 +165,7 @@ class RecordingSession(
         override fun onAudioFormat(asc: ByteArray) {}
         override fun onSample(buf: ByteBuffer, ptsUs: Long, keyFrame: Boolean) {
             synchronized(m.lock) {
-                if (m.videoTrack == 0) return
+                if (m.videoTrack == 0 || m.writer.isFinished) return
                 try { m.writer.writeSample(m.videoTrack, buf, ptsUs, keyFrame) } catch (e: Exception) { fail("Scrittura video: ${e.message}") }
                 stats.bytes.set(mp4s.values.sumOf { it.writer.bytesWritten })
             }
@@ -184,7 +184,7 @@ class RecordingSession(
         }
         override fun onSample(buf: ByteBuffer, ptsUs: Long, keyFrame: Boolean) {
             synchronized(m.lock) {
-                if (m.audioTrack == 0) return
+                if (m.audioTrack == 0 || m.writer.isFinished) return
                 try { m.writer.writeSample(m.audioTrack, buf, ptsUs, true) } catch (e: Exception) { fail("Scrittura audio: ${e.message}") }
             }
         }
@@ -306,13 +306,27 @@ class RecordingSession(
         Thread.sleep(waitForLateDataMs)
         renderer.setFrameSink(null)
         targetIds.forEach { renderer.removeTarget(it) }
-        synchronized(audioLock) {
-            if (audioTrackPresent && audioWritten < stopPos && hasMpcAudio) writeSilence(stopPos - audioWritten)
+        if (hasMpcAudio) {
+            // Keep waiting (bounded) while real MPC audio is still arriving, rather than padding with silence.
+            val deadline = SystemClock.elapsedRealtime() + 4_000
+            var last = -1L
+            while (SystemClock.elapsedRealtime() < deadline) {
+                val w = synchronized(audioLock) { audioWritten }
+                if (w >= stopPos || w == last) break
+                last = w
+                Thread.sleep(250)
+            }
+            synchronized(audioLock) {
+                val missing = stopPos - audioWritten
+                // Pad only a short tail (connection lost right at the end); never seconds of silence.
+                if (missing in 1..(rate * 2L)) writeSilence(missing)
+                stopPos = audioWritten // nothing else is accepted after this point
+            }
         }
         encoders.forEach { it.signalEnd() }
         aac?.finish()
-        val ok = endLatch?.await(8, TimeUnit.SECONDS) ?: true
-        if (!ok) fail("Gli encoder non hanno terminato in tempo")
+        val ok = endLatch?.await(20, TimeUnit.SECONDS) ?: true
+        if (!ok) fail("Gli encoder non hanno terminato in tempo: la coda finale potrebbe mancare")
         val results = ArrayList<Uri>()
         var durationMs = 0L
         for ((kind, m) in mp4s) {

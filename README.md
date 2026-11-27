@@ -163,9 +163,12 @@ La stima non conosce il buffer interno della MPC: **la calibrazione è consiglia
 
 L'emulatore senza KVM è lentissimo (pochi fotogrammi al secondo): serve a verificare che la pipeline
 Android funzioni e che i file siano validi, **non** a misurare prestazioni o latenze. Ha però già
-fatto emergere e correggere tre bug reali: SPS/PPS H.264 forniti dall'encoder solo nel buffer di
-configurazione, un doppio tocco su REC durante l'avvio che creava due sessioni, e la dimensione del
-buffer della camera impostata in ritardo.
+fatto emergere e correggere quattro bug reali: SPS/PPS H.264 forniti dall'encoder solo nel buffer di
+configurazione, un doppio tocco su REC durante l'avvio che creava due sessioni, la dimensione del
+buffer della camera impostata in ritardo, e la chiusura della registrazione che, con audio in
+ritardo, riempiva di silenzio invece di attendere i campioni reali (ora attende fino a 4 s e completa
+con silenzio solo una coda breve). Nella prova con la MPC simulata il WAV della MPC è risultato PCM
+16 bit 48 kHz stereo valido, il ritardo AAC misurato sul dispositivo è stato di 2048 campioni.
 
 Per eseguire i test: `./gradlew :core:test` (richiede Python 3; i test MP4 usano ffmpeg/ffprobe se installati).
 
