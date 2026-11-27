@@ -79,7 +79,13 @@ class MainActivity : ComponentActivity() {
         if (sec > 0) {
             val h = android.os.Handler(mainLooper)
             h.postDelayed({ engine.toggleRecording() }, i.getIntExtra("startDelaySec", 6) * 1000L)
-            h.postDelayed({ engine.toggleRecording() }, (i.getIntExtra("startDelaySec", 6) + sec) * 1000L)
+            // stop [sec] seconds after the session has really started
+            val waitStart = object : Runnable {
+                override fun run() {
+                    if (engine.isRecording) h.postDelayed({ engine.toggleRecording() }, sec * 1000L) else h.postDelayed(this, 500)
+                }
+            }
+            h.postDelayed(waitStart, i.getIntExtra("startDelaySec", 6) * 1000L + 500)
         }
     }
 

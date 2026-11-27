@@ -255,6 +255,7 @@ object Mp4Recovery {
             // truncated last record: ignore it
         }
         if (finished) return RecoveryReport(tracks.mapValues { it.value.sampleCount }, 0, 0, true)
+        if (fileSize < mdatStart + 16 || tracks.values.all { it.sampleCount == 0 }) throw IOException("nessun campione registrato")
         val truncated = fileSize - lastEnd
         ch.truncate(lastEnd)
         val moov = MoovBuilder.build(tracks.values.toList(), System.currentTimeMillis() / 1000)

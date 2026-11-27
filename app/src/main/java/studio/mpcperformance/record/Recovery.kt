@@ -57,6 +57,8 @@ object Recovery {
                 } catch (e: Exception) {
                     Log.w("Recovery", "recover $uri", e)
                     notes += "${kind.name}: non recuperabile (${e.message})"
+                    // An empty or unreadable pending file is useless in the gallery.
+                    runCatching { ctx.contentResolver.delete(uri, null, null) }
                 }
             }
             j.put("state", "finalized")

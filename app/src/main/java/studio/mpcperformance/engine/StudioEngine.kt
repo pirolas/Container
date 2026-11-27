@@ -436,12 +436,20 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
 
     // ---- recording --------------------------------------------------------------------------------
 
+    @Volatile private var starting = false
+
     fun toggleRecording() {
+        if (starting) return // a second tap while the session is being set up is ignored
         if (recording != null) stopRecording() else startRecording()
     }
 
+    val isRecording: Boolean get() = recording != null
+
     private fun startRecording() {
+        starting = true
+        _ui.update { it.copy(rec = it.rec.copy(finishing = true)) }
         scope.launch(Dispatchers.IO) {
+          try {
             val s = _settings.value
             val c = connection
             if (Outputs.freeBytes() < 600L * 1024 * 1024) { message("Spazio insufficiente (meno di 600 MB liberi)"); return@launch }
@@ -488,6 +496,10 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
             }
             RecordingService.start(ctx, s.micMode != MicMode.OFF)
             _ui.update { it.copy(rec = RecUi(recording = true)) }
+          } finally {
+            starting = false
+            if (recording == null) _ui.update { it.copy(rec = it.rec.copy(finishing = false)) }
+          }
         }
     }
 

@@ -63,6 +63,21 @@ class VideoEncoder(val width: Int, val height: Int, val fps: Int, val bitrate: I
     private val codec: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     val inputSurface: Surface
     @Volatile private var ended = false
+    @Volatile private var formatSent = false
+
+    /**
+     * SPS/PPS may arrive in the output format (csd-0/csd-1), in a CODEC_CONFIG buffer, or only in-band in
+     * the first key frame, depending on the encoder: accept the first source that has both.
+     */
+    private fun trySendFormat(nals: List<ByteArray>): Boolean {
+        if (formatSent) return true
+        val sps = nals.firstOrNull { it.isNotEmpty() && (it[0].toInt() and 0x1f) == 7 }
+        val pps = nals.firstOrNull { it.isNotEmpty() && (it[0].toInt() and 0x1f) == 8 }
+        if (sps == null || pps == null) return false
+        formatSent = true
+        sink.onVideoFormat(sps, pps, width, height)
+        return true
+    }
 
     init {
         val f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
@@ -85,9 +100,15 @@ class VideoEncoder(val width: Int, val height: Int, val fps: Int, val bitrate: I
             override fun onOutputBufferAvailable(c: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
                 try {
                     val buf = c.getOutputBuffer(index)
-                    if (buf != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                    if (buf != null && info.size > 0) {
                         buf.position(info.offset); buf.limit(info.offset + info.size)
-                        sink.onSample(buf, info.presentationTimeUs, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
+                            trySendFormat(splitAnnexB(buf))
+                        } else {
+                            val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+                            if (!formatSent && key) trySendFormat(splitAnnexB(buf))
+                            if (formatSent) sink.onSample(buf, info.presentationTimeUs, key)
+                        }
                     }
                     c.releaseOutputBuffer(index, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 && !ended) { ended = true; sink.onEnd() }
@@ -99,9 +120,7 @@ class VideoEncoder(val width: Int, val height: Int, val fps: Int, val bitrate: I
             override fun onOutputFormatChanged(c: MediaCodec, format: MediaFormat) {
                 val csd0 = format.getByteBuffer("csd-0"); val csd1 = format.getByteBuffer("csd-1")
                 val nals = (csd0?.let { splitAnnexB(it) }.orEmpty()) + (csd1?.let { splitAnnexB(it) }.orEmpty())
-                val sps = nals.firstOrNull { (it[0].toInt() and 0x1f) == 7 }
-                val pps = nals.firstOrNull { (it[0].toInt() and 0x1f) == 8 }
-                if (sps != null && pps != null) sink.onVideoFormat(sps, pps, width, height) else sink.onError("Encoder video senza SPS/PPS")
+                trySendFormat(nals) // otherwise taken from the config buffer or the first key frame
             }
         }, Handler(thread.looper))
         try {

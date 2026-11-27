@@ -134,11 +134,16 @@ class StudioRenderer(
     fun post(r: () -> Unit) { h.post(r) }
 
     /** Camera stream geometry (sensor-oriented buffer size). */
-    fun configureCamera(width: Int, height: Int, sensorOrientationDeg: Int, realtimeTimestamps: Boolean, mirrorImage: Boolean, rotationFixQuarter: Int, fps: Int) = h.post {
-        bufW = width; bufH = height; sensorOrientation = sensorOrientationDeg; timestampIsRealtime = realtimeTimestamps
-        mirror = mirrorImage; rotationFix = rotationFixQuarter; nominalFps = fps
+    fun configureCamera(width: Int, height: Int, sensorOrientationDeg: Int, realtimeTimestamps: Boolean, mirrorImage: Boolean, rotationFixQuarter: Int, fps: Int) {
+        // Must happen before the capture session is created: Camera2 picks the stream size from the
+        // surface's default buffer size. SurfaceTexture allows this call from any thread.
         st?.setDefaultBufferSize(width, height)
-        reallocRing()
+        h.post {
+            bufW = width; bufH = height; sensorOrientation = sensorOrientationDeg; timestampIsRealtime = realtimeTimestamps
+            mirror = mirrorImage; rotationFix = rotationFixQuarter; nominalFps = fps
+            lastCamTs = 0L
+            reallocRing()
+        }
     }
 
     fun setMirror(m: Boolean) = h.post { mirror = m }

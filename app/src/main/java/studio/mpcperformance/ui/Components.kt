@@ -112,7 +112,7 @@ fun RecButton(recording: Boolean, finishing: Boolean, elapsedMs: Long, onClick: 
             else Box(Modifier.size(58.dp).clip(CircleShape).background(Palette.red))
         }
         Text(
-            if (finishing) "Salvataggio…" else if (recording) formatTime(elapsedMs) else "REC",
+            if (finishing) (if (recording) "Salvataggio…" else "Avvio…") else if (recording) formatTime(elapsedMs) else "REC",
             color = if (recording) Palette.red else Palette.text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
         )
