@@ -59,8 +59,13 @@ Il flusso **non è cifrato**: usa solo reti fidate e non esporre mai la porta 74
 
 ## Uso
 
+Schermata principale: in alto la pillola di stato della MPC (tocca per connetterti); in basso un'unica
+barra con **Layout · cambio camera · REC · Collab · ⋯ (opzioni)** e il meter stereo. Durante la
+registrazione compaiono solo il tempo e, in modalità collab, l'avanzamento. Le opzioni poco usate sono
+in *Opzioni → Avanzate*.
+
 1. **Connessione**: tocca la pillola di stato in alto → inserisci IP e password → *Connetti*, oppure
-   *Cerca MPC* (scansione della rete locale sulla porta 7447: verifica la firma `RSCR` del servizio,
+   *Cerca* (scansione della rete locale sulla porta 7447: verifica la firma `RSCR` del servizio,
    senza autenticarsi). L'app si ricollega da sola se la connessione cade e si riconnette all'avvio
    all'ultima MPC se hai scelto di ricordare la password (cifrata nel Keystore Android).
 2. **Layout** (6 modelli): camera + display MPC in sovrimpressione · display MPC + camera in
