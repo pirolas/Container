@@ -196,7 +196,7 @@ La stima non conosce il buffer interno della MPC: **la calibrazione è consiglia
 
 ![L'app sull'emulatore Android collegata alla MPC simulata](docs/emulatore-mpc-simulata.png)
 
-*Screenshot reale dell'app sull'emulatore, collegata alla **MPC simulata** (layout "solo display MPC"):
+*Screenshot reale dell'app sull'emulatore (camera virtuale dell'emulatore) collegata alla **MPC simulata**, layout "camera + display MPC":
 il quadrato bianco è il lampo che il simulatore disegna a ogni click audio.*
 
 L'emulatore senza KVM è lentissimo (pochi fotogrammi al secondo): serve a verificare che la pipeline
