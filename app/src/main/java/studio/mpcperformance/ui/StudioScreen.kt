@@ -9,23 +9,26 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -42,9 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -94,49 +100,41 @@ fun StudioScreen(
             PreviewSurface(engine)
             GestureLayer(engine, settings.composition, mode)
         }
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            TopStatus(ui, onConnection = { sheet = Sheet.CONNECTION }, onDiagnostics = { sheet = Sheet.DIAGNOSTICS }, onCollab = { sheet = Sheet.COLLAB })
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (ui.collab.loaded && settings.collabShowVideo && ui.collab.playing) {
-                    CollabVideoOverlay(engine, ui.collab.aspect, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 4.dp))
-                }
-                if (ui.rec.recording && ui.rec.elapsedMs < 0) {
-                    Text("${(-ui.rec.elapsedMs + 999) / 1000}", fontSize = 120.sp, color = Palette.text.copy(alpha = 0.92f),
-                        fontFamily = FontFamily.Monospace, modifier = Modifier.align(Alignment.Center))
-                }
-                if (landscape) {
-                    Column(
-                        Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 8.dp),
-                        verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        MeterHost(engine, vertical = true, length = 120.dp)
-                        RecButton(ui.rec.recording, ui.rec.finishing, ui.rec.elapsedMs) { engine.toggleRecording() }
-                        Tools(engine, ui, settings.allowRemoteControl, mode, { mode = it }, { sheet = it })
-                    }
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
+            TopBar(
+                ui, controlAllowed = settings.allowRemoteControl, mode = mode, setMode = { mode = it },
+                onConnection = { sheet = Sheet.CONNECTION }, onCollab = { sheet = Sheet.COLLAB },
+                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
+            )
+            if (ui.collab.loaded && settings.collabShowVideo && ui.collab.playing) {
+                CollabVideoOverlay(engine, ui.collab.aspect, Modifier.align(Alignment.TopStart).padding(top = 58.dp))
+            }
+            if (mode == TouchMode.CROP) {
+                Pill(Modifier.align(Alignment.TopCenter).padding(top = 58.dp), onClick = { mode = TouchMode.LAYOUT }) {
+                    Icon(Icons.Filled.Crop, null, tint = Palette.aqua, modifier = Modifier.size(16.dp))
+                    Text("Fine ritaglio", color = Palette.text, fontSize = 13.sp)
                 }
             }
-            if (!landscape) {
-                Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    MeterHost(engine, vertical = false, length = 260.dp)
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        ToolButton(Icons.Filled.Dashboard, "Layout") { sheet = Sheet.LAYOUT }
-                        ToolButton(Icons.Filled.Cameraswitch, "Camera") { engine.switchCamera() }
-                        RecButton(ui.rec.recording, ui.rec.finishing, ui.rec.elapsedMs) { engine.toggleRecording() }
-                        ToolButton(Icons.Filled.Sync, "Sync") { sheet = Sheet.SYNC }
-                        ToolButton(Icons.Filled.Settings, "Opzioni") { sheet = Sheet.SETTINGS }
-                    }
-                    ModeRow(ui, settings.allowRemoteControl, mode) { mode = it }
-                }
+            if (ui.rec.recording && ui.rec.elapsedMs < 0) {
+                Text("${(-ui.rec.elapsedMs + 999) / 1000}", fontSize = 132.sp, fontWeight = FontWeight.Light, color = Palette.text.copy(alpha = 0.95f),
+                    modifier = Modifier.align(Alignment.Center))
             }
+            Dock(
+                engine, ui, vertical = landscape,
+                onLayout = { sheet = Sheet.LAYOUT }, onCollab = { sheet = Sheet.COLLAB }, onMore = { sheet = Sheet.SETTINGS },
+                modifier = Modifier.align(if (landscape) Alignment.CenterEnd else Alignment.BottomCenter),
+            )
         }
-        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 150.dp))
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 150.dp, start = 16.dp, end = 16.dp)) { data ->
+            Snackbar(data, shape = RoundedCornerShape(22.dp), containerColor = Color(0xF0101E24), contentColor = Palette.text, actionColor = Palette.aqua)
+        }
     }
 
     when (sheet) {
         Sheet.CONNECTION -> ConnectionSheet(engine, ui, settings) { sheet = Sheet.NONE }
-        Sheet.LAYOUT -> LayoutSheet(engine, settings) { sheet = Sheet.NONE }
+        Sheet.LAYOUT -> LayoutSheet(engine, settings, cropMode = mode == TouchMode.CROP, setCropMode = { on -> mode = if (on) TouchMode.CROP else TouchMode.LAYOUT; if (on) sheet = Sheet.NONE }) { sheet = Sheet.NONE }
         Sheet.SYNC -> SyncSheet(engine, ui, settings, requestMic) { sheet = Sheet.NONE }
-        Sheet.SETTINGS -> SettingsSheet(engine, ui, settings, requestMic, openDiagnostics = { sheet = Sheet.DIAGNOSTICS }) { sheet = Sheet.NONE }
+        Sheet.SETTINGS -> SettingsSheet(engine, ui, settings, requestMic, openSync = { sheet = Sheet.SYNC }, openDiagnostics = { sheet = Sheet.DIAGNOSTICS }) { sheet = Sheet.NONE }
         Sheet.DIAGNOSTICS -> DiagnosticsSheet(engine, shareText) { sheet = Sheet.NONE }
         Sheet.COLLAB -> CollabSheet(engine, ui, settings) { sheet = Sheet.NONE }
         Sheet.NONE -> Unit
@@ -146,90 +144,87 @@ fun StudioScreen(
 
 /** Collects the 30 Hz meter flow locally so only the meter recomposes. */
 @Composable
-private fun MeterHost(engine: StudioEngine, vertical: Boolean, length: androidx.compose.ui.unit.Dp) {
+private fun MeterHost(engine: StudioEngine, vertical: Boolean, length: Dp) {
     val meter by engine.meter.collectAsState()
     StereoMeter(meter, vertical = vertical, length = length)
 }
 
+/** The only controls on screen: layout, camera flip, REC, collab, more. */
 @Composable
-private fun Tools(engine: StudioEngine, ui: UiState, controlAllowed: Boolean, mode: TouchMode, setMode: (TouchMode) -> Unit, open: (Sheet) -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        ToolButton(Icons.Filled.Dashboard, "Layout") { open(Sheet.LAYOUT) }
-        ToolButton(Icons.Filled.Cameraswitch, "Camera") { engine.switchCamera() }
-        ToolButton(Icons.Filled.Sync, "Sync") { open(Sheet.SYNC) }
-        ToolButton(Icons.Filled.Settings, "Opzioni") { open(Sheet.SETTINGS) }
-        ToolButton(Icons.Filled.Crop, "Ritaglio", active = mode == TouchMode.CROP) { setMode(if (mode == TouchMode.CROP) TouchMode.LAYOUT else TouchMode.CROP) }
-        if (controlAllowed && ui.conn.controlAvailable) {
-            ToolButton(Icons.Filled.TouchApp, "Controllo", active = mode == TouchMode.CONTROL) { setMode(if (mode == TouchMode.CONTROL) TouchMode.LAYOUT else TouchMode.CONTROL) }
+private fun Dock(engine: StudioEngine, ui: UiState, vertical: Boolean, onLayout: () -> Unit, onCollab: () -> Unit, onMore: () -> Unit, modifier: Modifier) {
+    val collabActive = ui.collab.loaded
+    if (vertical) {
+        Row(modifier.glass(RoundedCornerShape(40.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            MeterHost(engine, vertical = true, length = 300.dp)
+            Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                GlassIcon(Icons.Filled.Dashboard, "Layout", onClick = onLayout)
+                GlassIcon(Icons.Filled.Cameraswitch, "Cambia camera") { engine.switchCamera() }
+                RecButton(ui.rec.recording, ui.rec.finishing, ui.rec.elapsedMs) { engine.toggleRecording() }
+                GlassIcon(Icons.Filled.LibraryMusic, "Collab", active = collabActive, onClick = onCollab)
+                GlassIcon(Icons.Filled.MoreHoriz, "Opzioni", onClick = onMore)
+            }
+        }
+    } else {
+        Column(modifier.glass(RoundedCornerShape(40.dp)).padding(horizontal = 14.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            MeterHost(engine, vertical = false, length = 250.dp)
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassIcon(Icons.Filled.Dashboard, "Layout", onClick = onLayout)
+                GlassIcon(Icons.Filled.Cameraswitch, "Cambia camera") { engine.switchCamera() }
+                RecButton(ui.rec.recording, ui.rec.finishing, ui.rec.elapsedMs) { engine.toggleRecording() }
+                GlassIcon(Icons.Filled.LibraryMusic, "Collab", active = collabActive, onClick = onCollab)
+                GlassIcon(Icons.Filled.MoreHoriz, "Opzioni", onClick = onMore)
+            }
         }
     }
 }
 
+/** Status (tap = connection), recording time, collab progress, and only the warnings that matter. */
 @Composable
-private fun ModeRow(ui: UiState, controlAllowed: Boolean, mode: TouchMode, setMode: (TouchMode) -> Unit) {
-    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill(onClick = { setMode(if (mode == TouchMode.CROP) TouchMode.LAYOUT else TouchMode.CROP) }) {
-            Text(if (mode == TouchMode.CROP) "Ritaglio attivo · tocca per uscire" else "Trascina/pizzica gli overlay · Ritaglio", fontSize = 11.sp, color = if (mode == TouchMode.CROP) Palette.accent else Palette.dim)
-        }
-        if (controlAllowed && ui.conn.controlAvailable) Pill(onClick = { setMode(if (mode == TouchMode.CONTROL) TouchMode.LAYOUT else TouchMode.CONTROL) }) {
-            Text(if (mode == TouchMode.CONTROL) "Controllo MPC attivo" else "Controllo MPC", fontSize = 11.sp, color = if (mode == TouchMode.CONTROL) Palette.amber else Palette.dim)
-        }
-    }
-}
-
-@Composable
-private fun TopStatus(ui: UiState, onConnection: () -> Unit, onDiagnostics: () -> Unit, onCollab: () -> Unit) {
+private fun TopBar(ui: UiState, controlAllowed: Boolean, mode: TouchMode, setMode: (TouchMode) -> Unit, onConnection: () -> Unit, onCollab: () -> Unit, modifier: Modifier) {
     val c = ui.conn
-    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(onClick = onConnection) {
                 Dot(phaseColor(c.phase))
                 Text(
                     when (c.phase) {
-                        ConnPhase.STREAMING -> "${c.model ?: "MPC"} · ${c.host}"
-                        else -> c.text
+                        ConnPhase.STREAMING -> c.model ?: "MPC"
+                        ConnPhase.IDLE -> "Connetti MPC"
+                        ConnPhase.CONNECTING -> "Connessione…"
+                        ConnPhase.RETRYING -> "Riconnessione…"
+                        ConnPhase.FAILED -> "Non connessa"
                     },
-                    fontSize = 13.sp, maxLines = 1, color = Palette.text,
+                    fontSize = 14.sp, color = Palette.text, maxLines = 1,
                 )
             }
-            if (c.phase == ConnPhase.STREAMING) {
-                Pill(onClick = onDiagnostics) {
-                    val audio = if (!c.audioAvailable) "audio off" else if (c.audioActive) "audio ✓" else "audio…"
-                    Text("${"%.0f".format(c.screenFps)} fps · $audio · ${c.rttMs?.let { "%.0f ms".format(it) } ?: "-"}", fontSize = 12.sp, color = Palette.dim, fontFamily = FontFamily.Monospace)
+            Box(Modifier.weight(1f))
+            if (ui.collab.playing && ui.collab.positionMs != null && ui.collab.positionMs >= 0) {
+                Pill(onClick = onCollab) {
+                    Icon(Icons.Filled.LibraryMusic, null, tint = Palette.aqua, modifier = Modifier.size(16.dp))
+                    Text("${formatShort(ui.collab.positionMs)} / ${formatShort(ui.collab.durationMs)}", fontSize = 13.sp, color = Palette.text, fontFamily = FontFamily.Monospace)
+                }
+            }
+            if (ui.rec.recording && ui.rec.elapsedMs >= 0) {
+                Pill {
+                    Dot(Palette.red)
+                    Text(formatTime(ui.rec.elapsedMs), fontSize = 14.sp, color = Palette.text, fontFamily = FontFamily.Monospace)
+                }
+            }
+            if (controlAllowed && c.controlAvailable) {
+                GlassIcon(Icons.Filled.TouchApp, "Controllo MPC", active = mode == TouchMode.CONTROL, size = 40.dp) {
+                    setMode(if (mode == TouchMode.CONTROL) TouchMode.LAYOUT else TouchMode.CONTROL)
                 }
             }
         }
-        Row(Modifier.padding(top = 6.dp)) {
-            val cb = ui.collab
-            Pill(onClick = onCollab) {
-                Dot(if (cb.playing) Palette.accent else if (cb.loaded) Palette.green else Palette.dim, 6.dp)
-                Text(
-                    when {
-                        cb.loadingProgress != null -> "Collab: caricamento ${(cb.loadingProgress * 100).toInt()}%"
-                        cb.loaded && cb.positionMs != null && cb.positionMs >= 0 -> "Collab ${formatShort(cb.positionMs)} / ${formatShort(cb.durationMs)}"
-                        cb.loaded -> "Collab: ${cb.name?.take(22)} · ${formatShort(cb.durationMs)}"
-                        else -> "+ Suona su una collab"
-                    },
-                    fontSize = 12.sp, color = if (cb.loaded) Palette.text else Palette.dim, maxLines = 1,
-                )
-            }
-        }
         val warnings = buildList {
-            if (c.audioGaps > 0) add("Buchi audio MPC: ${c.audioGaps}")
-            if (ui.cam.drops > 0) add("Frame camera persi: ${ui.cam.drops}")
-            if (ui.sync.forcedEarly > 0) add("Ritardo sync oltre la memoria: ${ui.sync.forcedEarly}")
-            if (ui.thermal >= 3) add("Temperatura elevata")
-            if (ui.rec.recording && ui.rec.freeBytes in 1 until 2L * 1024 * 1024 * 1024) add("Spazio: ${ui.rec.freeBytes / (1024 * 1024)} MB")
             ui.cam.error?.let { add(it) }
             ui.rec.error?.let { add(it) }
+            if (ui.thermal >= 3) add("Telefono caldo")
+            if (ui.rec.recording && ui.rec.freeBytes in 1 until 2L * 1024 * 1024 * 1024) add("Spazio: ${ui.rec.freeBytes / (1024 * 1024)} MB")
+            if (ui.rec.recording && (c.audioGaps > 0 || ui.cam.drops > 0)) add("Perdite: audio ${c.audioGaps} · frame ${ui.cam.drops}")
         }
         if (warnings.isNotEmpty()) {
-            Row(Modifier.padding(top = 6.dp)) { Pill { Dot(Palette.amber, 6.dp); Text(warnings.joinToString(" · "), fontSize = 11.sp, color = Palette.amber, maxLines = 2) } }
-        }
-        if (ui.rec.recording) {
-            Row(Modifier.padding(top = 6.dp)) {
-                Pill { Dot(Palette.red); Text("REC ${formatTime(ui.rec.elapsedMs)} · ${ui.rec.bytes / (1024 * 1024)} MB · ${ui.outputLabel}", fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
-            }
+            Row(Modifier.padding(top = 8.dp)) { Pill { Dot(Palette.amber, 6.dp); Text(warnings.joinToString(" · "), fontSize = 12.sp, color = Palette.amber, maxLines = 2) } }
         }
     }
 }

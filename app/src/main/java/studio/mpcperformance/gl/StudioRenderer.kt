@@ -416,7 +416,7 @@ class StudioRenderer(
             if (rh > ph) { rh = ph; rw = (ph * a).toInt() }
             val rx = (pw - rw) / 2; val ryTop = (ph - rh) / 2
             GLES30.glViewport(0, 0, pw, ph)
-            GLES30.glClearColor(0.03f, 0.03f, 0.035f, 1f)
+            GLES30.glClearColor(0.016f, 0.031f, 0.047f, 1f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
             drawComposition(comp, pw, ph, rx, ryTop, rw, rh, cam, camW, camH, mpcUpW, mpcUpH)
             egl.swap(p)
