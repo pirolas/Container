@@ -62,13 +62,18 @@ class RecordingSession(
     val config: RecordingConfig,
     private val renderer: StudioRenderer,
     private val onFinished: (RecordingResult) -> Unit,
+    /** Timeline t = 0. Collab mode sets it to the instant the first sample of the collaboration is heard. */
+    originOverrideNs: Long? = null,
+    namePrefix: String = "MPC_",
+    /** Extra facts written to the _sync.json (e.g. the collaboration being answered). */
+    private val extraSync: Map<String, Any> = emptyMap(),
 ) : FrameSink {
     val stats = RecordingStats()
-    val originNs: Long = SystemClock.elapsedRealtimeNanos()
+    val originNs: Long = originOverrideNs ?: SystemClock.elapsedRealtimeNanos()
     val rate: Int = config.mpcAudio?.sampleRate ?: 48_000
     val channels: Int = config.mpcAudio?.channels?.coerceAtMost(2) ?: if (config.micMode != MicMode.OFF) 1 else 2
     val timeline = RecordingTimeline(originNs, rate, config.sync)
-    val baseName: String = "MPC_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    val baseName: String = namePrefix + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
     private val dir = File(SessionJournal.root(ctx), baseName).apply { mkdirs() }
     private val journal = SessionJournal(dir)
 
@@ -376,6 +381,7 @@ class RecordingSession(
                 .put("audioLatencyMs", config.sync.audioLatencyNs / 1e6).put("screenLatencyMs", config.sync.screenLatencyNs / 1e6)
                 .put("audioTrimMs", config.sync.audioTrimNs / 1e6).put("screenTrimMs", config.sync.screenTrimNs / 1e6))
             j.put("aacPrimingSamples", config.aacDelaySamples)
+            for ((k, v) in extraSync) j.put(k, v)
             j.put("video", JSONObject().put("width", config.outW).put("height", config.outH).put("fps", config.fps).put("bitrate", config.videoBitrate).put("frames", stats.videoFrames.get()))
             j.put("audioGaps", stats.audioGaps.get()).put("silenceInsertedFrames", stats.silenceFrames.get()).put("overlapSkippedFrames", stats.skippedOverlapFrames.get())
             j.put("files", JSONArray().apply { outputs.forEach { put(JSONObject().put("kind", it.kind.name).put("uri", it.uri.toString())) } })

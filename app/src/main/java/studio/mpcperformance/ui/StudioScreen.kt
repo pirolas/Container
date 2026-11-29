@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -56,7 +57,7 @@ import studio.mpcperformance.engine.StudioEngine
 import studio.mpcperformance.engine.UiState
 
 enum class TouchMode { LAYOUT, CROP, CONTROL }
-enum class Sheet { NONE, CONNECTION, LAYOUT, SYNC, SETTINGS, DIAGNOSTICS }
+enum class Sheet { NONE, CONNECTION, LAYOUT, SYNC, SETTINGS, DIAGNOSTICS, COLLAB }
 
 @Composable
 fun StudioScreen(
@@ -94,8 +95,15 @@ fun StudioScreen(
             GestureLayer(engine, settings.composition, mode)
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            TopStatus(ui, onConnection = { sheet = Sheet.CONNECTION }, onDiagnostics = { sheet = Sheet.DIAGNOSTICS })
+            TopStatus(ui, onConnection = { sheet = Sheet.CONNECTION }, onDiagnostics = { sheet = Sheet.DIAGNOSTICS }, onCollab = { sheet = Sheet.COLLAB })
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (ui.collab.loaded && settings.collabShowVideo && ui.collab.playing) {
+                    CollabVideoOverlay(engine, ui.collab.aspect, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 4.dp))
+                }
+                if (ui.rec.recording && ui.rec.elapsedMs < 0) {
+                    Text("${(-ui.rec.elapsedMs + 999) / 1000}", fontSize = 120.sp, color = Palette.text.copy(alpha = 0.92f),
+                        fontFamily = FontFamily.Monospace, modifier = Modifier.align(Alignment.Center))
+                }
                 if (landscape) {
                     Column(
                         Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 8.dp),
@@ -130,6 +138,7 @@ fun StudioScreen(
         Sheet.SYNC -> SyncSheet(engine, ui, settings, requestMic) { sheet = Sheet.NONE }
         Sheet.SETTINGS -> SettingsSheet(engine, ui, settings, requestMic, openDiagnostics = { sheet = Sheet.DIAGNOSTICS }) { sheet = Sheet.NONE }
         Sheet.DIAGNOSTICS -> DiagnosticsSheet(engine, shareText) { sheet = Sheet.NONE }
+        Sheet.COLLAB -> CollabSheet(engine, ui, settings) { sheet = Sheet.NONE }
         Sheet.NONE -> Unit
     }
     ui.calib?.let { CalibrationDialog(engine, it) }
@@ -169,7 +178,7 @@ private fun ModeRow(ui: UiState, controlAllowed: Boolean, mode: TouchMode, setMo
 }
 
 @Composable
-private fun TopStatus(ui: UiState, onConnection: () -> Unit, onDiagnostics: () -> Unit) {
+private fun TopStatus(ui: UiState, onConnection: () -> Unit, onDiagnostics: () -> Unit, onCollab: () -> Unit) {
     val c = ui.conn
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -188,6 +197,21 @@ private fun TopStatus(ui: UiState, onConnection: () -> Unit, onDiagnostics: () -
                     val audio = if (!c.audioAvailable) "audio off" else if (c.audioActive) "audio ✓" else "audio…"
                     Text("${"%.0f".format(c.screenFps)} fps · $audio · ${c.rttMs?.let { "%.0f ms".format(it) } ?: "-"}", fontSize = 12.sp, color = Palette.dim, fontFamily = FontFamily.Monospace)
                 }
+            }
+        }
+        Row(Modifier.padding(top = 6.dp)) {
+            val cb = ui.collab
+            Pill(onClick = onCollab) {
+                Dot(if (cb.playing) Palette.accent else if (cb.loaded) Palette.green else Palette.dim, 6.dp)
+                Text(
+                    when {
+                        cb.loadingProgress != null -> "Collab: caricamento ${(cb.loadingProgress * 100).toInt()}%"
+                        cb.loaded && cb.positionMs != null && cb.positionMs >= 0 -> "Collab ${formatShort(cb.positionMs)} / ${formatShort(cb.durationMs)}"
+                        cb.loaded -> "Collab: ${cb.name?.take(22)} · ${formatShort(cb.durationMs)}"
+                        else -> "+ Suona su una collab"
+                    },
+                    fontSize = 12.sp, color = if (cb.loaded) Palette.text else Palette.dim, maxLines = 1,
+                )
             }
         }
         val warnings = buildList {
@@ -286,4 +310,23 @@ private fun GestureLayer(engine: StudioEngine, comp: Composition, mode: TouchMod
             engine.setComposition(c)
         }
     })
+}
+
+fun formatShort(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
+
+/** The collaboration's own video, as a guide while playing along. Screen only: never recorded. */
+@Composable
+private fun CollabVideoOverlay(engine: StudioEngine, aspect: Float, modifier: Modifier) {
+    Box(modifier.fillMaxWidth(0.34f).aspectRatio(aspect)) {
+        AndroidView(factory = { ctx ->
+            SurfaceView(ctx).apply {
+                setZOrderMediaOverlay(true)
+                holder.addCallback(object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(h: SurfaceHolder) { engine.setCollabSurface(h.surface) }
+                    override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) { engine.setCollabSurface(h.surface) }
+                    override fun surfaceDestroyed(h: SurfaceHolder) { engine.setCollabSurface(null) }
+                })
+            }
+        }, modifier = Modifier.fillMaxSize())
+    }
 }

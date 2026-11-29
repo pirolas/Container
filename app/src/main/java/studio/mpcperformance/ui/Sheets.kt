@@ -337,3 +337,60 @@ fun DiagnosticsSheet(engine: StudioEngine, shareText: (String) -> Unit, onDismis
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Palette.bg).padding(10.dp))
     }
 }
+
+@Composable
+fun CollabSheet(engine: StudioEngine, ui: UiState, s: StudioSettings, onDismiss: () -> Unit) {
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) engine.loadCollab(uri)
+    }
+    val browse = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) engine.loadCollab(uri)
+    }
+    val c = ui.collab
+    val rec = ui.rec.recording
+    StudioSheet(onDismiss, "Suona su una collab") {
+        Hint("Scarica il video della collab (Toccu, Instagram…), importalo qui e premi REC: dopo il conto alla rovescia la collab parte in cuffia e tu suoni sopra. Il video salvato contiene solo la tua parte — camera, schermo MPC e audio pulito della MPC — e inizia esattamente con la collab: caricalo come risposta e l'app lo affiancherà all'originale già allineato.")
+        Gap()
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly)) }, enabled = !rec) {
+                Text(if (c.loaded) "Cambia video" else "Scegli dalla galleria")
+            }
+            OutlinedButton(onClick = { browse.launch("video/*") }, enabled = !rec) { Text("Sfoglia file") }
+        }
+        c.loadingProgress?.let { Gap(); Text("Lettura del video… ${(it * 100).toInt()}%", color = Palette.dim, fontSize = 13.sp) }
+        c.error?.let { Gap(); Text(it, color = Palette.red, fontSize = 13.sp) }
+        if (c.loaded) {
+            SectionTitle("Collab caricata")
+            KeyValue("Video", c.name ?: "")
+            KeyValue("Durata", formatShort(c.durationMs))
+            c.notes.forEach { Hint("• $it") }
+            Gap()
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = { engine.toggleCollabPractice() }, enabled = !rec) { Text(if (c.playing && c.practice) "Ferma ascolto" else "Prova ascolto") }
+                TextButton(onClick = { engine.clearCollab() }, enabled = !rec) { Text("Rimuovi collab") }
+            }
+            SectionTitle("Ascolto")
+            Text("Volume collab in cuffia ${(s.collabVolume * 100).toInt()}%", color = Palette.text, fontSize = 14.sp)
+            Slider(s.collabVolume, { v -> engine.updateSettings { it.copy(collabVolume = v) } })
+            Hint("Usa cuffie con filo o USB-C sul telefono e ascolta la MPC dalle sue uscite. Con il Bluetooth l'allineamento nel file resta corretto (l'app misura il ritardo dell'uscita), ma suonare a tempo è più difficile.")
+            SectionTitle("Registrazione")
+            Text("Conto alla rovescia", color = Palette.text, fontSize = 14.sp)
+            Choice(listOf(2 to "2 s", 3 to "3 s", 5 to "5 s", 8 to "8 s"), s.collabCountdownS, enabledFor = { !rec }) { v -> engine.updateSettings { it.copy(collabCountdownS = v) } }
+            SwitchRow("Ferma la registrazione a fine collab", s.collabAutoStop) { v -> engine.updateSettings { it.copy(collabAutoStop = v) } }
+            SwitchRow("Mostra il video originale nell'anteprima", s.collabShowVideo, "Solo come guida sullo schermo: non finisce nel tuo video") { v -> engine.updateSettings { it.copy(collabShowVideo = v) } }
+            Gap()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Allineamento con la collab", color = Palette.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text("%+d ms".format(s.collabTrimMs.roundToInt()), color = Palette.accent, fontFamily = FontFamily.Monospace)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ engine.updateSettings { it.copy(collabTrimMs = it.collabTrimMs - 5) } }, enabled = !rec) { Text("−5") }
+                Slider(s.collabTrimMs, { v -> engine.updateSettings { it.copy(collabTrimMs = v.roundToInt().toFloat()) } }, valueRange = -200f..200f, modifier = Modifier.weight(1f), enabled = !rec)
+                TextButton({ engine.updateSettings { it.copy(collabTrimMs = it.collabTrimMs + 5) } }, enabled = !rec) { Text("+5") }
+            }
+            Hint("Lascia 0. Solo se nella collab pubblicata la tua parte risultasse in anticipo o in ritardo, correggi qui: valori positivi spostano la tua parte più tardi.")
+            Gap()
+            Hint("Il file si chiama COLLAB_data_ora.mp4 ed è nella galleria (Movies/MPC Performance Studio).")
+        }
+    }
+}

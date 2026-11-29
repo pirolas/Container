@@ -3,6 +3,7 @@ package studio.mpcperformance.engine
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
+import android.net.Uri
 import android.os.SystemClock
 import android.view.Surface
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +21,9 @@ import studio.mpcperformance.BuildConfig
 import studio.mpcperformance.audio.MicCapture
 import studio.mpcperformance.audio.MonitorPlayer
 import studio.mpcperformance.camera.CameraController
+import studio.mpcperformance.collab.BaseTrack
+import studio.mpcperformance.collab.BaseTrackLoader
+import studio.mpcperformance.collab.CollabPlayer
 import studio.mpcperformance.camera.CameraInfo
 import studio.mpcperformance.camera.CameraRequest
 import studio.mpcperformance.core.audio.MeterSnapshot
@@ -104,7 +108,21 @@ data class CalibUi(val running: Boolean, val remainingS: Int, val micHits: Int, 
 
 data class ScanUi(val scanning: Boolean = false, val found: List<String> = emptyList(), val networks: List<String> = emptyList())
 
+data class CollabUi(
+    val loadingProgress: Float? = null,
+    val name: String? = null,
+    val durationMs: Long = 0,
+    val notes: List<String> = emptyList(),
+    /** The collaboration is playing (practice or recording, including the countdown). */
+    val playing: Boolean = false,
+    val practice: Boolean = false,
+    val positionMs: Long? = null,
+    val aspect: Float = 9f / 16f,
+    val error: String? = null,
+) { val loaded: Boolean get() = name != null && loadingProgress == null }
+
 data class UiState(
+    val collab: CollabUi = CollabUi(),
     val conn: ConnUi = ConnUi(),
     val rec: RecUi = RecUi(),
     val cam: CamUi = CamUi(),
@@ -440,7 +458,9 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
 
     fun toggleRecording() {
         if (starting) return // a second tap while the session is being set up is ignored
-        if (recording != null) stopRecording() else startRecording()
+        if (recording != null) stopRecording()
+        else if (baseTrack != null) startCollabRecording()
+        else startRecording()
     }
 
     val isRecording: Boolean get() = recording != null
@@ -449,10 +469,18 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
         starting = true
         _ui.update { it.copy(rec = it.rec.copy(finishing = true)) }
         scope.launch(Dispatchers.IO) {
-          try {
+            try { startRecordingInternal(null, "MPC_", emptyMap()) } finally {
+                starting = false
+                if (recording == null) _ui.update { it.copy(rec = it.rec.copy(finishing = false)) }
+            }
+        }
+    }
+
+    /** Sets up and starts a session. [originNs] = timeline t = 0 (null: now). Returns true on success. */
+    private suspend fun startRecordingInternal(originNs: Long?, prefix: String, extra: Map<String, Any>): Boolean {
             val s = _settings.value
             val c = connection
-            if (Outputs.freeBytes() < 600L * 1024 * 1024) { message("Spazio insufficiente (meno di 600 MB liberi)"); return@launch }
+            if (Outputs.freeBytes() < 600L * 1024 * 1024) { message("Spazio insufficiente (meno di 600 MB liberi)"); return false }
             // Wait briefly for the MPC audio format if audio is expected.
             var fmt = c?.info?.audio
             if (fmt == null && c != null && c.info.init?.audioAvailable == true && (s.shareAudio || s.monitor)) {
@@ -467,9 +495,7 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
             val aacBitrate = if ((fmt?.channels ?: 2) >= 2) 320_000 else 160_000
             val rate = fmt?.sampleRate ?: 48000
             val ch = (fmt?.channels ?: 2).coerceAtMost(2)
-            val key = "aacDelay_${rate}_${ch}_$aacBitrate"
-            var aacDelay = store.getInt(key, -1)
-            if (aacDelay < 0) { aacDelay = AacDelayProbe.measure(rate, ch, aacBitrate); store.putInt(key, aacDelay) }
+            val aacDelay = aacDelayFor(rate, ch, aacBitrate)
             val (w, h) = outputSize()
             val fps = effectiveFps()
             val bitrate = videoBitrate(w, h, fps)
@@ -482,12 +508,12 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
                 aacBitrate = aacBitrate, sync = currentSync(), aacDelaySamples = aacDelay,
                 cameraSize = renderer.uprightCameraSize(), screenSize = mpcUp,
             )
-            val session = RecordingSession(ctx, cfg, renderer) { result -> onRecordingFinished(result) }
+            val session = RecordingSession(ctx, cfg, renderer, { result -> onRecordingFinished(result) }, originNs, prefix, extra)
             try {
                 session.start()
             } catch (e: Exception) {
                 message("Impossibile avviare la registrazione: ${e.message}")
-                return@launch
+                return false
             }
             recording = session
             if (s.micMode != MicMode.OFF) {
@@ -497,11 +523,113 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
             }
             RecordingService.start(ctx, s.micMode != MicMode.OFF)
             _ui.update { it.copy(rec = RecUi(recording = true)) }
-          } finally {
-            starting = false
-            if (recording == null) _ui.update { it.copy(rec = it.rec.copy(finishing = false)) }
-          }
+            return true
+    }
+
+    /** AAC priming measured once per format on this phone, then cached. */
+    private fun aacDelayFor(rate: Int, ch: Int, bitrate: Int): Int {
+        val key = "aacDelay_${rate}_${ch}_$bitrate"
+        var d = store.getInt(key, -1)
+        if (d < 0) { d = AacDelayProbe.measure(rate, ch, bitrate); store.putInt(key, d) }
+        return d
+    }
+
+    // ---- collab: play along with someone else's video ------------------------------------------------
+
+    @Volatile private var baseTrack: BaseTrack? = null
+    @Volatile private var collabPlayer: CollabPlayer? = null
+    @Volatile private var collabSurface: Surface? = null
+
+    fun loadCollab(uri: Uri) {
+        stopCollabPlayback()
+        baseTrack = null
+        _ui.update { it.copy(collab = CollabUi(loadingProgress = 0f)) }
+        scope.launch(Dispatchers.IO) {
+            try {
+                val t = BaseTrackLoader.load(ctx, uri) { p -> _ui.update { u -> u.copy(collab = u.collab.copy(loadingProgress = p)) } }
+                baseTrack = t
+                _ui.update { it.copy(collab = CollabUi(name = t.name, durationMs = t.durationMs, notes = t.notes, aspect = t.displayAspect)) }
+                // Warm-up: the first recording must not spend its countdown measuring the AAC encoder.
+                val f = connection?.info?.audio
+                val ch = (f?.channels ?: 2).coerceAtMost(2)
+                aacDelayFor(f?.sampleRate ?: 48000, ch, if (ch >= 2) 320_000 else 160_000)
+            } catch (e: Exception) {
+                _ui.update { it.copy(collab = CollabUi(error = "Impossibile leggere il video: ${e.message}")) }
+            }
         }
+    }
+
+    fun clearCollab() {
+        if (recording != null) return
+        stopCollabPlayback()
+        baseTrack = null
+        _ui.update { it.copy(collab = CollabUi()) }
+    }
+
+    fun setCollabSurface(s: Surface?) { collabSurface = s }
+
+    /** Listen to the collaboration without recording (to rehearse or check the headphones). */
+    fun toggleCollabPractice() {
+        if (recording != null || starting) return
+        if (collabPlayer != null) { stopCollabPlayback(); return }
+        val t = baseTrack ?: return
+        val s = _settings.value
+        _ui.update { it.copy(collab = it.collab.copy(playing = true, practice = true, error = null)) }
+        scope.launch(Dispatchers.IO) {
+            val p = CollabPlayer(ctx, t).apply { volume = s.collabVolume }
+            collabPlayer = p
+            val started = p.start(SystemClock.elapsedRealtimeNanos() + 400_000_000L, if (s.collabShowVideo) ({ collabSurface }) else null, { scope.launch { stopCollabPlayback() } })
+            if (started == 0L) { message("La collab non è partita: ${p.error ?: "uscita audio non disponibile"}"); stopCollabPlayback() }
+        }
+    }
+
+    private fun stopCollabPlayback() {
+        val p = collabPlayer
+        collabPlayer = null
+        p?.stop()
+        _ui.update { it.copy(collab = it.collab.copy(playing = false, practice = false, positionMs = null)) }
+    }
+
+    /**
+     * REC with a collaboration loaded: after the countdown the collaboration is heard in the headphones,
+     * and the recording's t = 0 is the measured instant its first sample is heard. The saved video
+     * contains only your part (camera, MPC display, clean MPC audio): the app showing the collaboration
+     * side by side starts both videos together, so they line up.
+     */
+    private fun startCollabRecording() {
+        val t = baseTrack ?: return
+        starting = true
+        stopCollabPlayback()
+        _ui.update { it.copy(rec = it.rec.copy(finishing = true), collab = it.collab.copy(playing = true, practice = false, error = null)) }
+        scope.launch(Dispatchers.IO) {
+            var ok = false
+            try {
+                val s = _settings.value
+                val lead = maxOf(1_500L, s.collabCountdownS * 1000L)
+                val target = SystemClock.elapsedRealtimeNanos() + lead * 1_000_000L
+                val p = CollabPlayer(ctx, t).apply { volume = s.collabVolume }
+                collabPlayer = p
+                val h0 = p.start(target, if (s.collabShowVideo) ({ collabSurface }) else null, { scope.launch { onCollabEnded() } })
+                if (h0 == 0L) { message("La collab non è partita: ${p.error ?: "uscita audio non disponibile"}"); return@launch }
+                val origin = h0 - (s.collabTrimMs * 1_000_000f).toLong()
+                val extra = mapOf<String, Any>(
+                    "collab" to org.json.JSONObject()
+                        .put("video", t.name).put("durationMs", t.durationMs)
+                        .put("note", "t = 0 di questo video = istante in cui si sente il primo campione della collab (latenza cuffie compensata)")
+                        .put("startErrorMs", (h0 - target) / 1e6).put("trimMs", s.collabTrimMs.toDouble()),
+                )
+                ok = startRecordingInternal(origin, "COLLAB_", extra)
+            } finally {
+                starting = false
+                if (!ok) { stopCollabPlayback(); _ui.update { it.copy(rec = it.rec.copy(finishing = false)) } }
+            }
+        }
+    }
+
+    private fun onCollabEnded() {
+        _ui.update { it.copy(collab = it.collab.copy(playing = false, positionMs = null)) }
+        collabPlayer = null
+        if (recording != null && _settings.value.collabAutoStop) stopRecording()
     }
 
     private fun videoBitrate(w: Int, h: Int, fps: Int): Int {
@@ -513,6 +641,7 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
     private fun stopRecording() {
         val r = recording ?: return
         if (r.finishing) return
+        if (collabPlayer != null) scope.launch(Dispatchers.IO) { stopCollabPlayback() }
         _ui.update { it.copy(rec = it.rec.copy(finishing = true)) }
         scope.launch(Dispatchers.IO) {
             val sp = r.config.sync
@@ -581,6 +710,7 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
                         sp.audioLatencyNs / 1e6f, s.audioLatencyMs != null, sp.screenLatencyNs / 1e6f, s.screenLatencyMs != null,
                         s.audioTrimMs, s.screenTrimMs, rs.ringDepth, rs.ringCapacity, rs.forcedEarly.get(),
                     ),
+                    collab = collabPlayer?.let { p -> u.collab.copy(positionMs = p.positionMs(now).takeIf { it != Long.MIN_VALUE }) } ?: u.collab,
                     rec = if (rec == null) u.rec else u.rec.copy(
                         recording = true, finishing = rec.finishing,
                         elapsedMs = (now - rec.originNs) / 1_000_000, bytes = rec.stats.bytes.get(), freeBytes = Outputs.freeBytes(),

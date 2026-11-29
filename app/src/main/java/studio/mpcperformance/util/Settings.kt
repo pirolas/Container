@@ -52,6 +52,13 @@ data class StudioSettings(
     val screenLatencyMs: Float? = null,
     val audioTrimMs: Float = 0f,
     val screenTrimMs: Float = 0f,
+    // Collab mode (playing along with someone else's video)
+    val collabShowVideo: Boolean = true,
+    val collabVolume: Float = 0.8f,
+    val collabCountdownS: Int = 3,
+    val collabAutoStop: Boolean = true,
+    /** Positive = your part is placed later relative to the collaboration. */
+    val collabTrimMs: Float = 0f,
 )
 
 class SettingsStore(ctx: Context) {
@@ -99,6 +106,11 @@ class SettingsStore(ctx: Context) {
             screenLatencyMs = if (p.contains("screenLat")) p.getFloat("screenLat", 0f) else null,
             audioTrimMs = p.getFloat("audioTrim", 0f),
             screenTrimMs = p.getFloat("screenTrim", 0f),
+            collabShowVideo = p.getBoolean("collabVideo", true),
+            collabVolume = p.getFloat("collabVol", 0.8f),
+            collabCountdownS = p.getInt("collabCountdown", 3),
+            collabAutoStop = p.getBoolean("collabAutoStop", true),
+            collabTrimMs = p.getFloat("collabTrim", 0f),
         )
     }
 
@@ -124,6 +136,8 @@ class SettingsStore(ctx: Context) {
             if (s.audioLatencyMs != null) putFloat("audioLat", s.audioLatencyMs) else remove("audioLat")
             if (s.screenLatencyMs != null) putFloat("screenLat", s.screenLatencyMs) else remove("screenLat")
             putFloat("audioTrim", s.audioTrimMs); putFloat("screenTrim", s.screenTrimMs)
+            putBoolean("collabVideo", s.collabShowVideo); putFloat("collabVol", s.collabVolume); putInt("collabCountdown", s.collabCountdownS)
+            putBoolean("collabAutoStop", s.collabAutoStop); putFloat("collabTrim", s.collabTrimMs)
         }.apply()
     }
 

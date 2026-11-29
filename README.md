@@ -27,8 +27,8 @@ ad Akai Professional / inMusic.
 
 ## Installazione rapida
 
-1. Copia `dist/MPC-Performance-Studio-0.1.0.apk` sul telefono e aprilo (consenti "Installa app
-   sconosciute" per il file manager o il browser). In alternativa, da computer: `adb install dist/MPC-Performance-Studio-0.1.0.apk`.
+1. Copia `dist/MPC-Performance-Studio.apk` sul telefono e aprilo (consenti "Installa app
+   sconosciute" per il file manager o il browser). In alternativa, da computer: `adb install dist/MPC-Performance-Studio.apk`.
 2. Avvia l'app e concedi il permesso **Fotocamera** (il microfono viene chiesto solo se lo attivi o per la calibrazione).
 
 L'APK è firmato con una chiave di sviluppo: se in futuro lo ricompili con un'altra chiave, Android
@@ -77,6 +77,30 @@ Il flusso **non è cifrato**: usa solo reti fidate e non esporre mai la porta 74
    influisce sulla registrazione.
 7. **Microfono** (Opzioni → Audio): spento di default. *File separato* registra la voce in un WAV a parte;
    *Mixato nel video* la aggiunge alla traccia AAC del video (il WAV della MPC resta sempre senza voce).
+
+### Suonare su una collab (Toccu, Instagram…)
+
+Per rispondere a un video altrui suonandoci sopra con l'audio pulito della MPC:
+
+1. Scarica il video della collab (Toccu permette di salvarlo) e nell'app tocca **"+ Suona su una collab"**
+   → *Scegli dalla galleria*. L'app ne decodifica l'audio (fino a 5 minuti).
+2. *Prova ascolto* per controllare volume e cuffie (meglio con filo o USB-C sul telefono; la MPC la
+   senti dalle sue uscite).
+3. Premi **REC**: parte il conto alla rovescia (2–8 s), poi la collab suona in cuffia e tu suoni.
+   La registrazione si ferma da sola alla fine della collab (disattivabile).
+4. Il file `COLLAB_aaaammgg_hhmmss.mp4` contiene **solo la tua parte** (camera, schermo MPC, audio MPC).
+   Il suo t = 0 è l'istante **misurato** in cui hai sentito il primo campione della collab: l'app
+   programma l'avvio al campione leggendo i timestamp dell'uscita audio, quindi la latenza delle cuffie
+   (anche Bluetooth) è compensata. Caricalo su Toccu come risposta: Toccu affianca i due video
+   facendoli partire insieme, e risultano allineati.
+5. Il video originale compare in un riquadro dell'anteprima solo come guida: **non** finisce nel file.
+   Anche l'audio della collab non viene registrato (lo riproduce già Toccu).
+6. Se nella collab pubblicata la tua parte risultasse sfasata (ad es. se Toccu taglia l'inizio del video),
+   correggi con *Allineamento con la collab* (±200 ms, passo 5 ms).
+
+Il `_sync.json` della sessione riporta il video della collab usato, l'errore d'avvio misurato e la correzione.
+Lo stesso file funziona per le risposte di Instagram che accettano un video dalla galleria e lo
+affiancano all'originale (da verificare caso per caso).
 
 ### File prodotti per ogni registrazione
 
@@ -154,6 +178,8 @@ La stima non conosce il buffer interno della MPC: **la calibrazione è consiglia
 | Recupero di un MP4 interrotto senza `moov` → file valido | Automatico, reale | ✅ |
 | WAV/RF64 e riparazione | Automatico, reale | ✅ |
 | Layout, cover/contain, PIP, ritaglio | Automatico | ✅ |
+| Modalità collab: avvio programmato al campione sui timestamp dell'uscita, ricostruzione del PCM per timestamp | Automatico | ✅ |
+| Modalità collab su telefono reale con Toccu | — | ❌ da provare sul tuo Pixel (vedi sotto) |
 | Compilazione APK debug e release (R8), lint Android senza errori | Build | ✅ |
 | App installata su **emulatore Android 13** (x86_64, senza accelerazione hardware) collegata alla MPC simulata | Simulato | ✅ avvio, permessi, connessione e autenticazione, camera virtuale, composizione GPU, encoder H.264, muxer, pubblicazione in galleria |
 | **Recupero dopo arresto forzato** dell'app durante una registrazione (sull'emulatore) | Reale su Android | ✅ al riavvio il file `.pending` è stato finalizzato, pubblicato e decodificato da ffmpeg |
