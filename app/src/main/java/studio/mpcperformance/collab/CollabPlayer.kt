@@ -88,32 +88,24 @@ class CollabPlayer(private val ctx: Context, private val track: BaseTrack) {
         val ts = AudioTimestamp()
         var written = 0L
         var firstBaseFrame = -1L
+        var plannedFrame = -1L
         var basePos = 0L // frames of the base already written
         try {
             at.play()
             while (running) {
                 if (firstBaseFrame < 0) {
-                    // Phase 1: silence until the output reports timestamps, then compute the exact start.
-                    var n = chunk
-                    if (at.getTimestamp(ts) && ts.framePosition > 0) {
+                    // Phase 1: silence until the output reports a timestamp; at the first valid one the start
+                    // frame is planned once (so the start instant is known immediately, long before the
+                    // countdown ends), then exactly the missing silence is written.
+                    if (plannedFrame < 0 && at.getTimestamp(ts) && ts.framePosition > 0) {
                         val tsBoot = ts.nanoTime + bootMinusMono()
-                        val need = PlaybackScheduler.silenceBeforeStart(target, written, ts.framePosition, tsBoot, rate)
-                        if (need <= 0) {
-                            firstBaseFrame = written
-                            startNs = PlaybackScheduler.timeOfFrame(firstBaseFrame, ts.framePosition, tsBoot, rate)
-                            locked.countDown()
-                            continue
-                        }
-                        n = minOf(need, chunk.toLong()).toInt()
-                        if (need <= chunk) {
-                            at.write(silence, 0, n * ch, AudioTrack.WRITE_BLOCKING); written += n
-                            firstBaseFrame = written
-                            startNs = PlaybackScheduler.timeOfFrame(firstBaseFrame, ts.framePosition, tsBoot, rate)
-                            locked.countDown()
-                            continue
-                        }
+                        plannedFrame = maxOf(written, PlaybackScheduler.frameAt(target, ts.framePosition, tsBoot, rate))
+                        startNs = PlaybackScheduler.timeOfFrame(plannedFrame, ts.framePosition, tsBoot, rate)
+                        locked.countDown()
                     }
-                    at.write(silence, 0, n * ch, AudioTrack.WRITE_BLOCKING); written += n
+                    val n = if (plannedFrame < 0) chunk else minOf(chunk.toLong(), plannedFrame - written).toInt()
+                    if (n > 0) { at.write(silence, 0, n * ch, AudioTrack.WRITE_BLOCKING); written += n }
+                    if (plannedFrame >= 0 && written >= plannedFrame) firstBaseFrame = written
                     continue
                 }
                 // Phase 2: the base track, then silence until the last sample has been heard.
