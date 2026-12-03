@@ -98,10 +98,12 @@ Per rispondere a un video altrui suonandoci sopra con l'audio pulito della MPC:
    programma l'avvio al campione leggendo i timestamp dell'uscita audio, quindi la latenza delle cuffie
    (anche Bluetooth) è compensata. Caricalo su Toccu come risposta: Toccu affianca i due video
    facendoli partire insieme, e risultano allineati.
-5. Mentre la collab suona (prova, conto alla rovescia e registrazione) in cuffia senti **anche la MPC**,
-   ricevuta via Wi-Fi, con volumi separati per collab e MPC (disattivabile). La MPC arriva in cuffia con
-   qualche decina di ms di ritardo, mostrato nel pannello; il file registrato resta comunque allineato,
-   perché ogni campione della MPC è posizionato per istante di produzione, non di ascolto.
+5. **Ascolto senza ritardo**: la MPC va sentita dalla sua uscita cuffie, la collab dal telefono. Per averle
+   nelle stesse cuffie serve unirle fuori dal telefono: un mini mixer per cuffie a 2 ingressi, oppure un
+   cavo combinatore passivo con resistenze (uscita cuffie MPC + uscita del telefono tramite adattatore
+   USB-C → jack 3,5 mm). L'opzione *Senti anche la MPC* manda in cuffia l'audio ricevuto via Wi-Fi: arriva
+   con alcune decine di ms di ritardo, utile per controllare ma non per suonare (spenta di default).
+   In ogni caso il file registrato resta allineato.
 6. Il video originale compare in un riquadro dell'anteprima solo come guida: **non** finisce nel file.
    Anche l'audio della collab non viene registrato (lo riproduce già Toccu).
 7. Se nella collab pubblicata la tua parte risultasse sfasata (ad es. se Toccu taglia l'inizio del video),
