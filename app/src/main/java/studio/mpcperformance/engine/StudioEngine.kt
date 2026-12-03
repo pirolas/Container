@@ -119,8 +119,6 @@ data class CollabUi(
     val positionMs: Long? = null,
     val aspect: Float = 9f / 16f,
     val error: String? = null,
-    /** Estimated delay with which the MPC is heard in the phone headphones (ms). */
-    val mpcEarMs: Float? = null,
 ) { val loaded: Boolean get() = name != null && loadingProgress == null }
 
 data class UiState(
@@ -214,8 +212,8 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
         if (s.rotationFix != old.rotationFix) renderer.setRotationFix(s.rotationFix)
         if (s.composition.usesCamera != old.composition.usesCamera) scope.launch { reopenCamera() }
         if (s.lowPower != old.lowPower) connection?.setFps(if (s.lowPower) 10 else 0)
-        if (s.monitor != old.monitor || s.collabMonitorMpc != old.collabMonitorMpc) updateMonitor()
-        monitor?.volume = monitorVolume(s)
+        if (s.monitor != old.monitor) updateMonitor()
+        monitor?.volume = s.monitorVolume
         if (s.shareAudio != old.shareAudio) connection?.setAudioEnabled(s.shareAudio || s.monitor)
     }
 
@@ -344,29 +342,18 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
         calibration?.onMpc(pcm, frames, firstIndex, mapper)
     }
 
-    /** True while the collaboration is heard (practice, countdown, recording). */
-    @Volatile private var collabListening = false
-
-    private fun monitorWanted(s: StudioSettings) = s.monitor || (collabListening && s.collabMonitorMpc)
-    private fun monitorVolume(s: StudioSettings) = if (collabListening && s.collabMonitorMpc) s.collabMpcVolume else s.monitorVolume
-
     /** Starts/stops/adapts the live MPC monitor on the phone (recording is never affected). */
     @Synchronized
     private fun updateMonitor(fmt: AudioFormat? = connection?.info?.audio) {
         val s = _settings.value
-        if (!monitorWanted(s) || fmt == null) { monitor?.stop(); monitor = null; return }
+        if (!s.monitor || fmt == null) { monitor?.stop(); monitor = null; return }
         val m = monitor
-        if (m != null && m.sampleRate == fmt.sampleRate && m.channels == fmt.channels) { m.volume = monitorVolume(s); return }
+        if (m != null && m.sampleRate == fmt.sampleRate && m.channels == fmt.channels) { m.volume = s.monitorVolume; return }
         m?.stop()
-        monitor = MonitorPlayer(fmt.sampleRate, fmt.channels).also { it.volume = monitorVolume(s); it.start() }
+        monitor = MonitorPlayer(fmt.sampleRate, fmt.channels).also { it.volume = s.monitorVolume; it.start() }
         connection?.setAudioEnabled(true)
     }
 
-    private fun setCollabListening(on: Boolean) {
-        if (collabListening == on) return
-        collabListening = on
-        updateMonitor()
-    }
 
     // ---- sync -------------------------------------------------------------------------------------
 
@@ -592,7 +579,6 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
         val t = baseTrack ?: return
         val s = _settings.value
         _ui.update { it.copy(collab = it.collab.copy(playing = true, practice = true, error = null)) }
-        setCollabListening(true)
         scope.launch(Dispatchers.IO) {
             val p = CollabPlayer(ctx, t).apply { volume = s.collabVolume }
             collabPlayer = p
@@ -605,8 +591,7 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
         val p = collabPlayer
         collabPlayer = null
         p?.stop()
-        setCollabListening(false)
-        _ui.update { it.copy(collab = it.collab.copy(playing = false, practice = false, positionMs = null, mpcEarMs = null)) }
+        _ui.update { it.copy(collab = it.collab.copy(playing = false, practice = false, positionMs = null)) }
     }
 
     /**
@@ -620,7 +605,6 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
         starting = true
         stopCollabPlayback()
         _ui.update { it.copy(rec = it.rec.copy(finishing = true), collab = it.collab.copy(playing = true, practice = false, error = null)) }
-        setCollabListening(true) // the MPC is heard in the headphones from the countdown on
         scope.launch(Dispatchers.IO) {
             var ok = false
             try {
@@ -647,9 +631,8 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
     }
 
     private fun onCollabEnded() {
-        _ui.update { it.copy(collab = it.collab.copy(playing = false, positionMs = null, mpcEarMs = null)) }
+        _ui.update { it.copy(collab = it.collab.copy(playing = false, positionMs = null)) }
         collabPlayer = null
-        setCollabListening(false)
         if (recording != null && _settings.value.collabAutoStop) stopRecording()
     }
 
@@ -731,10 +714,7 @@ class StudioEngine(private val ctx: Context) : AudioConsumer {
                         sp.audioLatencyNs / 1e6f, s.audioLatencyMs != null, sp.screenLatencyNs / 1e6f, s.screenLatencyMs != null,
                         s.audioTrimMs, s.screenTrimMs, rs.ringDepth, rs.ringCapacity, rs.forcedEarly.get(),
                     ),
-                    collab = (collabPlayer?.let { p -> u.collab.copy(positionMs = p.positionMs(now).takeIf { it != Long.MIN_VALUE }) } ?: u.collab).let { cu ->
-                        val mon = monitor
-                        if (collabListening && mon != null && mon.latencyMs > 0f) cu.copy(mpcEarMs = sp.audioLatencyNs / 1e6f + mon.latencyMs) else cu
-                    },
+                    collab = collabPlayer?.let { p -> u.collab.copy(positionMs = p.positionMs(now).takeIf { it != Long.MIN_VALUE }) } ?: u.collab,
                     rec = if (rec == null) u.rec else u.rec.copy(
                         recording = true, finishing = rec.finishing,
                         elapsedMs = (now - rec.originNs) / 1_000_000, bytes = rec.stats.bytes.get(), freeBytes = Outputs.freeBytes(),

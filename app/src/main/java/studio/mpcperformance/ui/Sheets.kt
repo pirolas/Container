@@ -377,21 +377,8 @@ fun CollabSheet(engine: StudioEngine, ui: UiState, s: StudioSettings, onDismiss:
                 GlassButton(if (c.playing && c.practice) "Stop" else "Prova ascolto", Modifier.weight(1f), enabled = !rec) { engine.toggleCollabPractice() }
                 GlassButton("Cambia", enabled = !rec) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
             }
-            SectionTitle("In cuffia")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Collab", color = Palette.text, fontSize = 14.sp, modifier = Modifier.width(64.dp))
-                GlassSlider(s.collabVolume, { v -> engine.updateSettings { it.copy(collabVolume = v) } }, modifier = Modifier.weight(1f))
-            }
-            SwitchRow("Senti anche la MPC (con ritardo)", s.collabMonitorMpc) { v -> engine.updateSettings { it.copy(collabMonitorMpc = v) } }
-            if (!s.collabMonitorMpc) Hint("Per suonare a tempo ascolta la MPC dalla sua uscita cuffie: unisci MPC e telefono con un mini mixer per cuffie o un cavo combinatore.")
-            if (s.collabMonitorMpc) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("MPC", color = Palette.text, fontSize = 14.sp, modifier = Modifier.width(64.dp))
-                    GlassSlider(s.collabMpcVolume, { v -> engine.updateSettings { it.copy(collabMpcVolume = v) } }, modifier = Modifier.weight(1f))
-                }
-                Hint(c.mpcEarMs?.let { "Ritardo MPC in cuffia ≈ %.0f ms (Wi-Fi): utile per controllare, non per suonare.".format(it) }
-                    ?: "Arriva via Wi-Fi con qualche decina di ms di ritardo: utile per controllare, non per suonare.")
-            }
+            SectionTitle("Volume collab in cuffia")
+            GlassSlider(s.collabVolume, { v -> engine.updateSettings { it.copy(collabVolume = v) } })
             SectionTitle("Conto alla rovescia")
             Segmented(listOf(2 to "2 s", 3 to "3 s", 5 to "5 s", 8 to "8 s"), s.collabCountdownS, enabled = { !rec }) { v -> engine.updateSettings { it.copy(collabCountdownS = v) } }
             Gap(8.dp)
