@@ -59,6 +59,9 @@ data class StudioSettings(
     val collabAutoStop: Boolean = true,
     /** Positive = your part is placed later relative to the collaboration. */
     val collabTrimMs: Float = 0f,
+    /** While the collaboration plays, also hear the MPC (Remote Screen audio) in the phone headphones. */
+    val collabMonitorMpc: Boolean = true,
+    val collabMpcVolume: Float = 0.9f,
 )
 
 class SettingsStore(ctx: Context) {
@@ -111,6 +114,8 @@ class SettingsStore(ctx: Context) {
             collabCountdownS = p.getInt("collabCountdown", 3),
             collabAutoStop = p.getBoolean("collabAutoStop", true),
             collabTrimMs = p.getFloat("collabTrim", 0f),
+            collabMonitorMpc = p.getBoolean("collabMonitorMpc", true),
+            collabMpcVolume = p.getFloat("collabMpcVol", 0.9f),
         )
     }
 
@@ -138,6 +143,7 @@ class SettingsStore(ctx: Context) {
             putFloat("audioTrim", s.audioTrimMs); putFloat("screenTrim", s.screenTrimMs)
             putBoolean("collabVideo", s.collabShowVideo); putFloat("collabVol", s.collabVolume); putInt("collabCountdown", s.collabCountdownS)
             putBoolean("collabAutoStop", s.collabAutoStop); putFloat("collabTrim", s.collabTrimMs)
+            putBoolean("collabMonitorMpc", s.collabMonitorMpc); putFloat("collabMpcVol", s.collabMpcVolume)
         }.apply()
     }
 

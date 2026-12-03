@@ -377,8 +377,20 @@ fun CollabSheet(engine: StudioEngine, ui: UiState, s: StudioSettings, onDismiss:
                 GlassButton(if (c.playing && c.practice) "Stop" else "Prova ascolto", Modifier.weight(1f), enabled = !rec) { engine.toggleCollabPractice() }
                 GlassButton("Cambia", enabled = !rec) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
             }
-            SectionTitle("Volume in cuffia")
-            GlassSlider(s.collabVolume, { v -> engine.updateSettings { it.copy(collabVolume = v) } })
+            SectionTitle("In cuffia")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Collab", color = Palette.text, fontSize = 14.sp, modifier = Modifier.width(64.dp))
+                GlassSlider(s.collabVolume, { v -> engine.updateSettings { it.copy(collabVolume = v) } }, modifier = Modifier.weight(1f))
+            }
+            SwitchRow("Senti anche la MPC", s.collabMonitorMpc) { v -> engine.updateSettings { it.copy(collabMonitorMpc = v) } }
+            if (s.collabMonitorMpc) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("MPC", color = Palette.text, fontSize = 14.sp, modifier = Modifier.width(64.dp))
+                    GlassSlider(s.collabMpcVolume, { v -> engine.updateSettings { it.copy(collabMpcVolume = v) } }, modifier = Modifier.weight(1f))
+                }
+                Hint(c.mpcEarMs?.let { "La MPC arriva in cuffia con circa %.0f ms di ritardo (Wi-Fi). Il video registrato resta allineato.".format(it) }
+                    ?: "La MPC arriva in cuffia via Wi-Fi con qualche decina di ms di ritardo. Il video registrato resta allineato.")
+            }
             SectionTitle("Conto alla rovescia")
             Segmented(listOf(2 to "2 s", 3 to "3 s", 5 to "5 s", 8 to "8 s"), s.collabCountdownS, enabled = { !rec }) { v -> engine.updateSettings { it.copy(collabCountdownS = v) } }
             Gap(8.dp)
